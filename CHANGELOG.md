@@ -47,6 +47,7 @@ First public drop. Agent-first skill + localhost app.
 
 ### Fixed
 
+- **Windows reply-file encoding detection (`scripts/ryd_reply.py`):** Reply files saved as UTF-16/UTF-32 with a BOM (PowerShell redirection, Notepad "Unicode"), UTF-8 with a BOM, or Windows `cp1252` (Outlook, Notepad "ANSI") now decode cleanly without replacement-character corruption, preserve the 2 MB size cap, and keep `.eml` header sniffing working when a BOM is present.
 - **War Room legal & reply-loop fixes:**
   - Florida `--controller-covered` linked cases now propagate `controller_covered=True` into `ryd_reply` (`open_filed`, `_context_from_case`, `_context_from_request`) so Florida's 45-day statutory deadline and 60-day appeal rights stay active instead of dropping back to universal voluntary wording.
   - Reply classifier hardening: blocks conditional/negated removal phrasing (`we cannot remove`, `will be removed once`, `before we remove`, `pending verification`), drops Outlook `From:/Sent:/To:` quoted headers, treats whole-sentence ID negations accurately, recognizes disguised ID asks (`photo identification`, `proof of residency`, `copy of your id`, `verify your identity by uploading`), recognizes SMTP 550 bounces (`550 5.1.1`, `recipient rejected`, `no such user`, `mailbox unavailable`), and falls back to HTML when a long `text/plain` part classifies as `unknown`.

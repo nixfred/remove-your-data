@@ -666,6 +666,28 @@ def _parse_eml(raw: bytes) -> tuple[str, str]:
     return "\n".join(chunks), from_domain
 
 
+def _decode_bytes(raw: bytes) -> tuple[str, bytes]:
+    """Decode a message file saved by any common tool.
+
+    UTF-32 / UTF-16 with a BOM (PowerShell redirection, Notepad "Unicode") and
+    UTF-8 with a BOM are recognised; otherwise strict UTF-8, then cp1252
+    (Outlook, Notepad "ANSI"). Returns the text and the bytes to hand to the
+    .eml parser (UTF-8 re-encoded for UTF-16/UTF-32 input, BOM stripped).
+    """
+    if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        text = raw.decode("utf-32", errors="replace")
+        return text, text.encode("utf-8")
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16", errors="replace")
+        return text, text.encode("utf-8")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+    try:
+        return raw.decode("utf-8"), raw
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace"), raw
+
+
 def read_message(path: Path) -> tuple[str, str]:
     if not path.is_file():
         raise ValueError(f"reply file not found: {path}")
@@ -673,12 +695,13 @@ def read_message(path: Path) -> tuple[str, str]:
         raw = handle.read(MAX_REPLY_BYTES + 1)
     if len(raw) > MAX_REPLY_BYTES:
         raise ValueError("reply file larger than 2 MB; paste the relevant text instead")
+    text, eml_bytes = _decode_bytes(raw)
     name = path.name.lower()
-    head = raw[:800].lstrip()
-    looks_eml = name.endswith(".eml") or head.lower().startswith((b"from:", b"return-path:", b"subject:", b"received:"))
+    head = text[:800].lstrip().lower()
+    looks_eml = name.endswith(".eml") or head.startswith(("from:", "return-path:", "subject:", "received:"))
     if looks_eml:
-        return parse_eml(raw)
-    return raw.decode("utf-8", errors="replace"), ""
+        return parse_eml(eml_bytes)
+    return text, ""
 
 
 def _host(url: str) -> str:
